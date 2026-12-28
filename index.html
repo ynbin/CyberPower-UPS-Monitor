@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>UPS · 监控</title>
+<style>
+  :root{
+    --bg:#F5F5F5; --card:#FFFFFF; --sub:#F3F3F3;
+    --fg:rgba(0,0,0,0.9); --muted:rgba(0,0,0,0.56);
+    --line:#E7E7E7; --brand:#0052D9;
+    --ok:#10B981; --warn:#F59E0B; --crit:#EF4444; --state:var(--ok);
+  }
+  :root[data-theme="dark"]{
+    --bg:#141414; --card:#1D1D1D; --sub:#262626;
+    --fg:rgba(255,255,255,0.9); --muted:rgba(255,255,255,0.56);
+    --line:#333333; --brand:#4B8BFF;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--fg);
+    font-family:"PingFang SC","Microsoft YaHei",Arial,sans-serif;
+    font-size:14px;line-height:1.5;min-height:100vh;
+    padding:calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+    -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;
+  }
+  .wrap{max-width:560px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--state);flex:0 0 auto}
+  h1{font-size:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acts{display:flex;gap:8px;flex:0 0 auto}
+  button{
+    cursor:pointer;height:32px;padding:0 12px;font:inherit;font-size:13px;
+    color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:3px;
+    transition:border-color .2s,color .2s;touch-action:manipulation;
+  }
+  button:hover,button:focus-visible{border-color:var(--brand);color:var(--brand);outline:none}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:4px;
+    padding:20px;margin-bottom:12px;
+  }
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:0}
+  .metric{padding:20px 8px;text-align:center;border-right:1px solid var(--line)}
+  .metric:last-child{border-right:none}
+  .metric span{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}
+  .metric strong{
+    font-size:26px;font-weight:500;line-height:1.1;
+    font-family:"JetBrains Mono","SF Mono",Consolas,monospace;font-variant-numeric:tabular-nums;
+  }
+  .metric em{font-style:normal;font-size:12px;color:var(--muted);margin-left:2px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .title{font-size:14px;font-weight:500}
+  .muted{color:var(--muted);font-size:13px;margin-top:8px;line-height:1.7;
+    font-family:"JetBrains Mono","SF Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+  .switch{position:relative;display:inline-flex;align-items:center;cursor:pointer;flex:0 0 auto;min-height:32px}
+  .switch input{position:absolute;opacity:0;width:0;height:0}
+  .track{width:40px;height:20px;border-radius:9999px;background:var(--line);position:relative;transition:background .2s}
+  .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;
+    border-radius:50%;background:var(--card);transition:transform .2s}
+  .switch input:checked + .track{background:var(--brand)}
+  .switch input:checked + .track::after{transform:translateX(20px)}
+  .switch input:focus-visible + .track{outline:2px solid var(--brand);outline-offset:2px}
+  .foot{color:var(--muted);font-size:12px;text-align:center;margin-top:16px;
+    font-family:"JetBrains Mono","SF Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+  .foot b{color:var(--fg);font-weight:500}
+  @media(max-width:420px){
+    .metrics{grid-template-columns:repeat(2,1fr)}
+    .metric{border-bottom:1px solid var(--line)}
+    .metric:nth-child(2n){border-right:none}
+    .metric:nth-child(n+3){border-bottom:none}
+    h1{font-size:18px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><i class="dot" id="dot"></i><h1 id="statusCn">连接中…</h1></div>
+    <div class="acts">
+      <button id="themeBtn" onclick="toggleTheme()" aria-label="切换明暗主题">浅色</button>
+      <button onclick="location.href='/full'">详细</button>
+      <button onclick="logout()">退出</button>
+    </div>
+  </header>
+
+  <section class="card metrics">
+    <div class="metric"><span>电量</span><strong id="charge">--</strong><em>%</em></div>
+    <div class="metric"><span>负载</span><strong id="load">--</strong><em>%</em></div>
+    <div class="metric"><span>续航</span><strong id="runtime">--</strong></div>
+    <div class="metric"><span>功率</span><strong id="power">--</strong><em>W</em></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <span class="title">Network UPS slave · 只读</span>
+      <label class="switch" title="启用或关闭本机 NUT 只读服务">
+        <input type="checkbox" id="nutSwitch" onchange="toggleNut(this.checked)" aria-label="Network UPS slave 开关">
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="muted" id="nasLine">已接入 NAS：读取中…</div>
+    <div class="muted" id="srvLine">服务信息：读取中…</div>
+  </section>
+
+  <div class="foot"><b id="model">--</b> · <span id="ts">--:--:--</span></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const COLORS={ok:'#10B981',warning:'#F59E0B',critical:'#EF4444',unknown:'#52525B'};
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  $('themeBtn').textContent=(t==='dark')?'浅色':'深色';
+  document.querySelector('meta[name="theme-color"]').setAttribute('content',(t==='dark')?'#141414':'#F5F5F5');
+  try{localStorage.setItem('ups-theme',t);}catch(e){}
+}
+function toggleTheme(){
+  applyTheme((document.documentElement.getAttribute('data-theme')==='dark')?'light':'dark');
+}
+applyTheme((function(){try{return localStorage.getItem('ups-theme')||'dark';}catch(e){return 'dark';}})());
+
+function setTxt(id,v,u){$(id).textContent=(v===null||v===undefined||v==='')?'--':v+(u||'');}
+function renderNut(ns){
+  if(!ns)return;
+  const sw=$('nutSwitch');
+  if(sw.checked!==!!ns.running)sw.checked=!!ns.running;
+  const ips=ns.nas_ips||[],seen=ns.nas_last_seen||{};
+  const detail=ips.map(ip=>ip+(seen[ip]?(' ['+seen[ip]+']'):'')).join('、');
+  const miss=(ns.running&&ns.missing_nas&&ns.missing_nas.length)?(' · 未接入：'+ns.missing_nas.join('、')):'';
+  $('nasLine').textContent='已接入 NAS：'+(ns.running?ips.length:0)+' 台'+
+    (ns.running&&detail?(' · '+detail):'')+miss;
+  $('srvLine').textContent=(ns.server_ip||'本机')+' : '+ns.port+' · '+ns.ups_name+
+    (ns.error?(' · '+ns.error):'');
+}
+let nutBusy=false;
+function toggleNut(on){
+  if(nutBusy)return;
+  nutBusy=true;
+  fetch('/api/nut',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({enabled:on})})
+    .then(r=>r.json()).then(d=>{
+      if(d.nut_server)renderNut(d.nut_server);
+      else $('nutSwitch').checked=!on;
+    })
+    .catch(()=>{$('nutSwitch').checked=!on;$('srvLine').textContent='操作失败：无法连接服务';})
+    .finally(()=>{nutBusy=false;});
+}
+function render(d){
+  if(d.auth===false){location.href='/login';return;}
+  if(!d.ok){
+    $('statusCn').textContent='UPS 服务异常';
+    $('srvLine').textContent=d.error||'请检查本机 UPS 与 PowerPanel';
+    document.documentElement.style.setProperty('--state',COLORS.critical);
+    return;
+  }
+  const c=COLORS[d.level]||COLORS.unknown;
+  $('statusCn').textContent=d.status_cn;
+  document.documentElement.style.setProperty('--state',c);
+  setTxt('charge',d.charge); setTxt('load',d.load);
+  setTxt('runtime',d.runtime_text); setTxt('power',d.power_w);
+  setTxt('model',d.model); setTxt('ts',d.ts);
+  renderNut(d.nut_server);
+}
+function showStaticHint(){
+  $('statusCn').textContent='请通过监控服务打开';
+  $('srvLine').textContent='请访问 http://127.0.0.1:43989 登录查看';
+  document.documentElement.style.setProperty('--state',COLORS.critical);
+}
+function load(){
+  fetch('/api/status',{credentials:'same-origin'})
+    .then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.json();})
+    .then(render).catch(showStaticHint);
+}
+function logout(){fetch('/api/logout',{credentials:'same-origin'}).then(()=>location.href='/login');}
+load();
+setInterval(load,3000);
+</script>
+</body>
+</html>

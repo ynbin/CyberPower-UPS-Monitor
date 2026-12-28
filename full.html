@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>UPS MONITOR // LIVE</title>
+<style>
+  /* 设计 token 来源：Ardot 设计规范 TDesign Web 控制台 (v1.12 / v1.13) + Bento Neutral 色板 */
+  :root{
+    --td-brand-color:#0052D9;
+    --td-bg-color-page:#F5F5F5;
+    --td-bg-color-container:#FFFFFF;
+    --td-bg-color-secondarycontainer:#F3F3F3;
+    --td-text-color-primary:rgba(0,0,0,0.9);
+    --td-text-color-secondary:rgba(0,0,0,0.6);
+    --td-border-level-1-color:#E7E7E7;
+    --td-comp-margin-xxs:4px;
+    --td-comp-margin-xs:8px;
+    --td-comp-margin-s:12px;
+    --td-comp-margin-m:16px;
+    --td-comp-margin-l:24px;
+    --td-comp-margin-xl:32px;
+    --td-shadow-1:0 1px 10px rgba(0,0,0,0.05);
+    --td-shadow-2:0 3px 14px 2px rgba(0,0,0,0.08);
+    --td-radius-small:2px;
+    --td-radius-default:3px;
+    --td-font-size-base:14px;
+    --td-font-size-l:16px;
+    --td-font-size-xl:20px;
+    --td-font-size-xxl:36px;
+    --td-font-family:"PingFang SC","Microsoft YaHei",Arial,sans-serif;
+    --td-font-family-mono:"JetBrains Mono","SF Mono",Consolas,monospace;
+    --td-anim-duration-base:0.2s;
+    --td-success-color:#10B981;
+    --td-warning-color:#F59E0B;
+    --td-error-color:#EF4444;
+    /* 状态强调色：--cyan 由 render() 按 UPS 状态动态覆盖，不在此处按主题重复定义 */
+    --cyan:var(--td-brand-color);
+    --ok:var(--td-success-color);
+    --warn:var(--td-warning-color);
+    --crit:var(--td-error-color);
+  }
+  :root[data-theme="dark"]{
+    /* 暗色映射：按明色 token 的层级对比关系本地派生，非官方暗色 token 抄录 */
+    --td-bg-color-page:#141414;
+    --td-bg-color-container:#1D1D1D;
+    --td-bg-color-secondarycontainer:#262626;
+    --td-text-color-primary:rgba(255,255,255,0.9);
+    --td-text-color-secondary:rgba(255,255,255,0.6);
+    --td-border-level-1-color:#333333;
+    --td-brand-color:#4B8BFF;
+    --td-shadow-1:none;
+    --td-shadow-2:0 3px 14px 2px rgba(0,0,0,0.24);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--td-bg-color-page); color:var(--td-text-color-primary);
+    font-family:var(--td-font-family);
+    font-size:var(--td-font-size-base); line-height:1.5;
+    padding:calc(var(--td-comp-margin-l) + env(safe-area-inset-top)) calc(var(--td-comp-margin-l) + env(safe-area-inset-right)) calc(var(--td-comp-margin-xl) + env(safe-area-inset-bottom)) calc(var(--td-comp-margin-l) + env(safe-area-inset-left));
+    overflow-x:hidden; min-height:100vh;
+    -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent;
+  }
+  .wrap{max-width:1200px;margin:0 auto}
+
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--td-comp-margin-s);
+    min-height:64px;margin-bottom:var(--td-comp-margin-l);padding:var(--td-comp-margin-s) var(--td-comp-margin-m);
+    background:var(--td-bg-color-container);border:1px solid var(--td-border-level-1-color);
+    border-radius:var(--td-radius-default);box-shadow:var(--td-shadow-1)}
+  .brand{display:flex;align-items:center;gap:var(--td-comp-margin-xs)}
+  .brand .chip{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+  .brand h1{font-size:var(--td-font-size-xl);font-weight:500;letter-spacing:0;color:var(--td-text-color-primary)}
+  .brand .ver{font-size:12px;color:var(--td-text-color-secondary);background:var(--td-bg-color-secondarycontainer);
+    border-radius:var(--td-radius-small);padding:2px 6px;font-family:var(--td-font-family-mono)}
+  .head-r{display:flex;align-items:center;gap:var(--td-comp-margin-xs);flex-wrap:wrap}
+  .live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--td-text-color-secondary)}
+  .live .pulse{width:6px;height:6px;border-radius:50%;background:var(--td-success-color)}
+  .ts{font-size:12px;color:var(--td-text-color-secondary);font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums}
+  .btn-sm{cursor:pointer;background:var(--td-bg-color-container);border:1px solid var(--td-border-level-1-color);
+    color:var(--td-text-color-primary);padding:0 var(--td-comp-margin-s);height:32px;min-width:56px;
+    border-radius:var(--td-radius-default);font-size:var(--td-font-size-base);font-family:inherit;
+    transition:border-color var(--td-anim-duration-base),color var(--td-anim-duration-base);
+    touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
+  .btn-sm:hover,.btn-sm:active{border-color:var(--td-brand-color);color:var(--td-brand-color)}
+  .btn-sm:focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px}
+
+  /* 主状态背板 */
+  .hero{background:var(--td-bg-color-container);border:1px solid var(--td-border-level-1-color);
+    border-radius:var(--td-radius-default);box-shadow:var(--td-shadow-1);
+    padding:var(--td-comp-margin-l);margin-bottom:var(--td-comp-margin-m);
+    display:flex;align-items:center;gap:var(--td-comp-margin-l);position:relative;overflow:hidden}
+  .hero::after{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--ok)}
+  .hero.warning::after{background:var(--warn)}
+  .hero.critical::after{background:var(--crit)}
+  .hero .txt{flex:1}
+  .hero .kicker{font-size:12px;color:var(--td-text-color-secondary);margin-bottom:var(--td-comp-margin-xs)}
+  .hero h2{font-size:var(--td-font-size-xl);font-weight:500;margin-bottom:var(--td-comp-margin-xxs)}
+  .hero p{color:var(--td-text-color-secondary);font-size:12px}
+  .hero .ring{flex:0 0 auto}
+
+  /* Network UPS slave 开关 */
+  .nut-panel{margin-bottom:var(--td-comp-margin-m)}
+  .nut-main{display:flex;align-items:center;justify-content:space-between;gap:var(--td-comp-margin-s)}
+  .nut-title{font-size:var(--td-font-size-base);font-weight:500;color:var(--td-text-color-primary)}
+  .nut-desc{color:var(--td-text-color-secondary);font-size:12px;margin-top:var(--td-comp-margin-xxs)}
+  .switch{position:relative;display:inline-flex;align-items:center;cursor:pointer;flex:0 0 auto;min-height:38px}
+  .switch input{position:absolute;opacity:0;width:0;height:0}
+  .switch-track{width:40px;height:20px;border-radius:9999px;background:var(--td-border-level-1-color);
+    transition:background var(--td-anim-duration-base);position:relative}
+  .switch-track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;
+    border-radius:50%;background:var(--td-bg-color-container);
+    transition:transform var(--td-anim-duration-base)}
+  .switch input:checked + .switch-track{background:var(--td-brand-color)}
+  .switch input:checked + .switch-track::after{transform:translateX(20px)}
+  .switch input:focus-visible + .switch-track{outline:2px solid var(--td-brand-color);outline-offset:2px}
+  .nut-meta{color:var(--td-text-color-secondary);font-size:12px;margin-top:var(--td-comp-margin-xs);
+    font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums;line-height:1.6}
+  .nut-nas{color:var(--td-text-color-primary);font-size:13px;font-weight:500;margin-top:var(--td-comp-margin-xs);
+    font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums;line-height:1.6}
+  .nut-guide{color:var(--td-text-color-secondary);font-size:12px;margin-top:var(--td-comp-margin-xs);line-height:1.7}
+  .nut-probe{color:var(--td-text-color-secondary);font-size:12px;margin-top:var(--td-comp-margin-xxs);
+    font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums;line-height:1.7}
+
+  .ring-wrap{position:relative;width:104px;height:104px}
+  .ring-wrap svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .ring-bg{fill:none;stroke:var(--td-border-level-1-color);stroke-width:7}
+  .ring-fg{fill:none;stroke:var(--cyan);stroke-width:7;stroke-linecap:round;
+    stroke-dasharray:295.3; transition:stroke-dashoffset .8s ease}
+  .ring-txt{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+  .ring-txt .n{font-size:var(--td-font-size-xxl);font-weight:500;line-height:1;
+    font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums}
+  .ring-txt .u{font-size:12px;color:var(--td-text-color-secondary);margin-top:var(--td-comp-margin-xxs)}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--td-comp-margin-m);margin-bottom:var(--td-comp-margin-m)}
+  .card{background:var(--td-bg-color-container);border:1px solid var(--td-border-level-1-color);
+    border-radius:var(--td-radius-default);box-shadow:var(--td-shadow-1);
+    padding:var(--td-comp-margin-m);position:relative;overflow:hidden}
+  .card .label{color:var(--td-text-color-secondary);font-size:12px;margin-bottom:var(--td-comp-margin-s);
+    display:flex;align-items:center;gap:6px}
+  .card .label .ic{color:var(--td-brand-color);font-size:10px}
+  .card .value{font-size:var(--td-font-size-xxl);font-weight:500;line-height:1.2;
+    font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums}
+  .card .value small{font-size:12px;color:var(--td-text-color-secondary);font-weight:400;margin-left:var(--td-comp-margin-xxs)}
+  .card .note{color:var(--td-text-color-secondary);font-size:12px;margin-top:var(--td-comp-margin-xs)}
+  .bar{height:4px;border-radius:var(--td-radius-small);background:var(--td-bg-color-secondarycontainer);margin-top:var(--td-comp-margin-s);overflow:hidden}
+  .bar>i{display:block;height:100%;background:var(--cyan);transition:width .7s ease}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--td-comp-margin-m)}
+  @media(max-width:720px){.two{grid-template-columns:1fr}}
+  .panel{background:var(--td-bg-color-container);border:1px solid var(--td-border-level-1-color);
+    border-radius:var(--td-radius-default);box-shadow:var(--td-shadow-1);
+    padding:var(--td-comp-margin-m)}
+  .panel-full{grid-column:1/-1}
+  .panel-gap{margin-bottom:var(--td-comp-margin-s)}
+  .link-strong{color:var(--td-brand-color);font-weight:500}
+  .panel-sub{color:var(--td-text-color-secondary);font-weight:400;font-size:12px}
+  .ev-meta{color:var(--td-text-color-secondary)}
+  .panel h3{font-size:var(--td-font-size-l);font-weight:500;color:var(--td-text-color-primary);
+    margin-bottom:var(--td-comp-margin-s);display:flex;align-items:center;gap:var(--td-comp-margin-xs);flex-wrap:wrap}
+  .panel h3::before{content:"";width:3px;height:14px;background:var(--td-brand-color);border-radius:var(--td-radius-small)}
+  .kv{display:flex;justify-content:space-between;gap:var(--td-comp-margin-s);
+    padding:var(--td-comp-margin-xs) 0;border-bottom:1px solid var(--td-border-level-1-color);font-size:var(--td-font-size-base)}
+  .kv:last-child{border-bottom:none}
+  .kv span{color:var(--td-text-color-secondary)}
+  .kv b{font-weight:400;color:var(--td-text-color-primary);font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums;text-align:right}
+  .tl{list-style:none;font-size:var(--td-font-size-base)}
+  .tl li{display:flex;gap:var(--td-comp-margin-xs);padding:var(--td-comp-margin-xs) 0;align-items:flex-start;
+    border-bottom:1px solid var(--td-border-level-1-color)}
+  .tl li:last-child{border-bottom:none}
+  .tl .mk{width:7px;height:7px;border-radius:50%;margin-top:6px;flex:0 0 7px}
+  .tl .tm{color:var(--td-text-color-secondary);min-width:150px;font-family:var(--td-font-family-mono);font-variant-numeric:tabular-nums}
+  .tl .tx{color:var(--td-text-color-primary)}
+  .empty{color:var(--td-text-color-secondary);font-size:12px;padding:var(--td-comp-margin-s) 0}
+
+  /* 用电分析 */
+  .sec-title{display:flex;align-items:center;gap:var(--td-comp-margin-xs);font-size:var(--td-font-size-l);
+    font-weight:500;color:var(--td-text-color-primary);margin:var(--td-comp-margin-xl) 0 var(--td-comp-margin-m)}
+  .sec-title::before{content:"";width:3px;height:16px;background:var(--td-brand-color);border-radius:var(--td-radius-small)}
+  .sec-title .badge{margin-left:auto;font-size:12px;color:var(--td-text-color-secondary);
+    background:var(--td-bg-color-secondarycontainer);padding:2px var(--td-comp-margin-xs);
+    border-radius:var(--td-radius-small);font-variant-numeric:tabular-nums}
+  .ekpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--td-comp-margin-m);margin-bottom:var(--td-comp-margin-m)}
+  .ekpi .card .value{font-size:var(--td-font-size-xl)}
+  .chart-wrap{overflow-x:auto;padding-bottom:var(--td-comp-margin-xs);-webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;scrollbar-color:var(--td-border-level-1-color) transparent}
+  .chart-wrap::-webkit-scrollbar{height:5px}
+  .chart-wrap::-webkit-scrollbar-thumb{background:var(--td-border-level-1-color);border-radius:var(--td-radius-small)}
+  .chart{display:flex;align-items:flex-end;gap:2px;height:150px;min-width:max-content}
+  .chart .col{width:6px;min-width:6px;position:relative;border-radius:var(--td-radius-small) var(--td-radius-small) 0 0;
+    background:var(--td-brand-color);transition:height .6s ease;cursor:pointer}
+  .chart .col.zero{background:var(--td-border-level-1-color);height:2px!important}
+  .chart .col .tip{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+    background:var(--td-bg-color-container);border:1px solid var(--td-border-level-1-color);
+    color:var(--td-text-color-primary);font-size:12px;padding:6px var(--td-comp-margin-xs);
+    white-space:nowrap;border-radius:var(--td-radius-default);z-index:5;
+    box-shadow:var(--td-shadow-2);pointer-events:none;font-variant-numeric:tabular-nums}
+  .chart .col:hover .tip,.chart .col.show .tip{display:block}
+  .chart-axis{display:flex;justify-content:space-between;color:var(--td-text-color-secondary);font-size:12px;margin-top:var(--td-comp-margin-xs)}
+  .mtab{width:100%;border-collapse:collapse;font-size:var(--td-font-size-base);font-variant-numeric:tabular-nums}
+  .mtab th,.mtab td{padding:0 var(--td-comp-margin-xs);height:48px;text-align:right;
+    border-bottom:1px solid var(--td-border-level-1-color);white-space:nowrap;font-family:var(--td-font-family-mono)}
+  .mtab th{color:var(--td-text-color-secondary);font-weight:400;font-size:12px;
+    background:var(--td-bg-color-secondarycontainer)}
+  .mtab th:first-child,.mtab td:first-child{text-align:left;color:var(--td-brand-color)}
+  .mtab td{color:var(--td-text-color-primary)}
+  .mtab tr:last-child td{border-bottom:none}
+  .mtab .hi{color:var(--td-warning-color)}
+  .note-line{color:var(--td-text-color-secondary);font-size:12px;margin-top:var(--td-comp-margin-s);line-height:1.7}
+  .note-line b{color:var(--td-text-color-primary);font-weight:500}
+
+  footer{color:var(--td-text-color-secondary);font-size:12px;text-align:center;
+    margin-top:var(--td-comp-margin-l);line-height:1.9}
+  footer b{color:var(--td-text-color-primary);font-weight:500}
+  .mobile-tip{display:none}
+  @media(max-width:520px){
+    body{padding:calc(14px + env(safe-area-inset-top)) 12px calc(28px + env(safe-area-inset-bottom)) 12px}
+    header{gap:var(--td-comp-margin-xs);margin-bottom:var(--td-comp-margin-m);padding:var(--td-comp-margin-s)}
+    .head-r{width:100%;gap:6px}
+    .head-r .ts{flex:1;text-align:left}
+    .btn-sm{flex:0 0 auto;min-width:56px;min-height:38px}
+    .mobile-tip{display:block;font-size:12px;color:var(--td-text-color-secondary);
+      margin:-4px 0 var(--td-comp-margin-s);padding:var(--td-comp-margin-xs) var(--td-comp-margin-s);
+      border:1px dashed var(--td-border-level-1-color);border-radius:var(--td-radius-default);line-height:1.6}
+    .mobile-tip b{color:var(--td-brand-color);font-weight:500}
+    .hero{padding:var(--td-comp-margin-m) var(--td-comp-margin-s);gap:var(--td-comp-margin-s)}
+    .hero h2{font-size:var(--td-font-size-l)}
+    .ring-wrap{width:82px;height:82px}
+    .ring-wrap svg{width:82px;height:82px}
+    .ring-txt .n{font-size:var(--td-font-size-xl)}
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--td-comp-margin-xs)}
+    .card{padding:var(--td-comp-margin-s)}
+    .card .value{font-size:var(--td-font-size-xl)}
+    .panel{padding:var(--td-comp-margin-s)}
+    .tl li{flex-wrap:wrap;gap:var(--td-comp-margin-xxs) var(--td-comp-margin-xs);padding:var(--td-comp-margin-xs) 0}
+    .tl .tm{min-width:0;width:100%}
+    .ekpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--td-comp-margin-xs)}
+    .ekpi .card .value{font-size:var(--td-font-size-l)}
+    .chart{height:140px}
+    .chart .col{width:11px;min-width:11px}
+    .chart .col .tip{font-size:12px;padding:8px 10px}
+    .mtab{font-size:12px}
+    .mtab th,.mtab td{padding:0 6px}
+    footer{font-size:12px;line-height:2}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="chip" id="topdot"></span><h1>UPS MONITOR</h1><span class="ver">LIVE v13</span></div>
+    <div class="head-r">
+      <span class="live"><span class="pulse"></span>REALTIME</span>
+      <span class="ts" id="ts">--:--:--</span>
+      <button class="btn-sm" id="themeBtn" onclick="toggleTheme()" aria-label="切换明暗主题">浅色</button>
+      <button class="btn-sm" onclick="location.href='/'">极简</button>
+      <button class="btn-sm" onclick="refresh()">SYNC</button>
+      <button class="btn-sm" onclick="logout()">EXIT</button>
+    </div>
+  </header>
+
+  <div class="mobile-tip">提示：用电柱状图<b>点按查看</b>每日详情 · 月度表格可<b>左右滑动</b></div>
+
+  <div class="hero" id="hero">
+    <div class="txt">
+      <div class="kicker">// POWER SUPPLY STATUS</div>
+      <h2 id="statusCn">正在连接…</h2>
+      <p id="subInfo">读取本机 UPS 电源状态中</p>
+    </div>
+    <div class="ring">
+      <div class="ring-wrap">
+        <svg width="104" height="104" viewBox="0 0 104 104">
+          <circle class="ring-bg" cx="52" cy="52" r="47"></circle>
+          <circle class="ring-fg" id="ringFg" cx="52" cy="52" r="47"></circle>
+        </svg>
+        <div class="ring-txt"><div><div class="n" id="bigCharge">--</div><div class="u">BATTERY %</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel nut-panel" id="nutPanel">
+    <div class="nut-main">
+      <div>
+        <div class="nut-title">Network UPS slave / 网络 UPS 从属服务</div>
+        <div class="nut-desc">供局域网内 NAS 读取本机 UPS · NUT 端口 3493 · 仅只读</div>
+      </div>
+      <label class="switch" title="启用或关闭本机 NUT 只读服务">
+        <input type="checkbox" id="nutSwitch" onchange="toggleNut(this.checked)" aria-label="Network UPS slave 开关">
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="nut-meta" id="nutMeta">状态：读取中…</div>
+    <div class="nut-nas" id="nutNas">已接入 NAS：读取中…</div>
+    <div class="nut-guide" id="nutGuide">NAS 免 SSH 接入：读取中…</div>
+    <div class="nut-probe" id="nutProbe">最近探测：读取中…</div>
+    <div class="nut-probe" id="nutMissing"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 电池电量</div>
+      <div class="value"><span id="charge">--</span><small>%</small></div>
+      <div class="bar"><i id="chargeBar" style="width:0"></i></div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 当前负载</div>
+      <div class="value"><span id="load">--</span><small>%</small></div>
+      <div class="bar"><i id="loadBar" style="width:0"></i></div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 预计续航</div>
+      <div class="value" id="runtime">--</div>
+      <div class="note">按当前电量估算</div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 实时功率</div>
+      <div class="value"><span id="power">--</span><small>W</small></div>
+      <div class="note">额定 <span id="nominal">--</span> W · 按续航估算</div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 输出电压</div>
+      <div class="value"><span id="outputV">--</span><small>V</small></div>
+      <div class="note">PowerPanel 实测</div>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="panel">
+      <h3>DEVICE INFO / 设备信息</h3>
+      <div class="kv"><span>厂商</span><b id="mfr">--</b></div>
+      <div class="kv"><span>型号</span><b id="model">--</b></div>
+      <div class="kv"><span>固件版本</span><b id="fw">--</b></div>
+      <div class="kv"><span>序列号</span><b id="sn" title="--">--</b></div>
+      <div class="kv"><span>驱动</span><b id="driver">--</b></div>
+      <div class="kv"><span>状态码</span><b id="raw">--</b></div>
+    </div>
+    <div class="panel">
+      <h3>MAINTENANCE / 维护状态</h3>
+      <div class="kv"><span>UPS 名称</span><b id="upsName">--</b></div>
+      <div class="kv"><span>电池自检</span><b id="selfTest">--</b></div>
+      <div class="kv"><span>自检时间</span><b id="selfTestTime">--</b></div>
+      <div class="kv"><span>电池更换提示</span><b id="battReplace">--</b></div>
+      <div class="kv"><span>关机倒计时</span><b id="shutCountdown">--</b></div>
+      <div class="kv"><span>数据源</span><b id="srcName">--</b></div>
+    </div>
+    <div class="panel panel-full">
+      <h3>EVENT LOG / 电源事件 <span class="panel-sub">含事件代码 · 时长 · 硬件故障位</span></h3>
+      <ul class="tl" id="timeline"><li class="empty">暂无事件记录</li></ul>
+    </div>
+  </div>
+
+  <div class="sec-title">ENERGY ANALYTICS / 用电分析
+    <span class="badge" id="energyRange">近三个月</span>
+  </div>
+
+  <div class="ekpi">
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 近三月累计用电</div>
+      <div class="value"><span id="eTotal">--</span><small>kWh</small></div>
+      <div class="note" id="eDays">统计天数 --</div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 日均用电</div>
+      <div class="value"><span id="eAvg">--</span><small>kWh/天</small></div>
+      <div class="note" id="eAvgW">平均功率 -- W</div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 单日最高</div>
+      <div class="value"><span id="eMax">--</span><small>kWh</small></div>
+      <div class="note" id="eMaxDay">日期 --</div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 市电中断</div>
+      <div class="value"><span id="eOut">--</span><small>次</small></div>
+      <div class="note" id="eOutMin">累计 -- 分钟</div>
+    </div>
+  </div>
+
+  <div class="ekpi">
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 官方累计能耗</div>
+      <div class="value"><span id="oEnergy">--</span><small>Wh</small></div>
+      <div class="note" id="oEnergyTime">PowerPanel 计量 --</div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 估算电费</div>
+      <div class="value"><span id="oCost">--</span><small>元</small></div>
+      <div class="note" id="oCostRate">电价 -- 元/kWh</div>
+    </div>
+    <div class="card">
+      <div class="label"><span class="ic">▮</span> 碳排放估算</div>
+      <div class="value"><span id="oCo2">--</span><small>kg</small></div>
+      <div class="note" id="oCo2Rate">系数 -- kg/kWh</div>
+    </div>
+  </div>
+
+  <div class="panel panel-gap">
+    <h3>DAILY USAGE / 按日用电（近三个月）</h3>
+    <div class="chart-wrap"><div class="chart" id="eChart"></div></div>
+    <div class="chart-axis"><span id="eChartStart">--</span><span>单位 kWh · 点按查看详情</span><span id="eChartEnd">--</span></div>
+    <div class="note-line">电量由 UPS 负载率 × 额定功率 × 采样时长积分估算；<b>若无实时功率计，此为近似值</b>。橙色柱表示当日发生市电中断。</div>
+  </div>
+
+  <div class="panel">
+    <h3>MONTHLY SUMMARY / 按月汇总</h3>
+    <div class="chart-wrap">
+      <table class="mtab">
+        <thead><tr><th>月份</th><th>用电量 kWh</th><th>日均 kWh</th><th>峰值 W</th><th>记录天数</th><th>断电分钟</th></tr></thead>
+        <tbody id="eMonths"><tr><td colspan="6" class="empty">暂无用电记录</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    数据源 <b>本机 CyberPower UPS (USB)</b> · PowerPanel · 采样 10s · 页面 3s 刷新<br>
+    官方能耗单位 Wh（瓦时）· 电费/碳排按官方计量与电价/系数估算，仅供参考<br>
+    公网访问需配置域名白名单 · 用电记录保留 92 天<br>
+    SECURE CHANNEL · TOKEN AUTH · HOST WHITELIST ENABLED
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const RING_LEN = 295.3;
+const COLORS = {
+  ok:'#10B981', warning:'#F59E0B', critical:'#EF4444', unknown:'#52525B'
+};
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  const btn=$('themeBtn');
+  if(btn) btn.textContent = (t==='dark')?'浅色':'深色';
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', (t==='dark')?'#141414':'#F5F5F5');
+  try{ localStorage.setItem('ups-theme', t); }catch(e){}
+}
+function toggleTheme(){
+  const cur=document.documentElement.getAttribute('data-theme')||'dark';
+  applyTheme(cur==='dark'?'light':'dark');
+}
+applyTheme((function(){ try{ return localStorage.getItem('ups-theme')||'dark'; }catch(e){ return 'dark'; } })());
+
+let nutBusy=false;
+function renderNut(ns){
+  if(!ns) return;
+  const sw=$('nutSwitch'), meta=$('nutMeta'), nas=$('nutNas');
+  if(sw.checked !== !!ns.running) sw.checked=!!ns.running;
+  const clients=(ns.clients||[]).filter(ip=>ip!=='127.0.0.1');
+  const conn=clients.length?(' · 当前连接 '+clients.join(', ')):'';
+  const err=ns.error?(' · '+ns.error):'';
+  const nets=(ns.allowed_networks||ns.allowed_clients||[]).filter(x=>x!=='127.0.0.0/8').join(', ');
+  meta.textContent='状态 '+(ns.running?'已启用':'已关闭')+' · 端口 '+ns.port+' · UPS '+ns.ups_name+
+    ' · 允许局域网 '+nets+'（只读）'+conn+err;
+  const ips=ns.nas_ips||[], seen=ns.nas_last_seen||{};
+  const win=Math.round((ns.window_s||300)/60);
+  const detail=ips.map(ip=>ip+(seen[ip]?(' ['+seen[ip]+']'):'')).join('、');
+  const missNas=(ns.running&&ns.missing_nas&&ns.missing_nas.length)?
+    (' · 未接入：'+ns.missing_nas.join('、')):'';
+  nas.textContent='已接入 NAS：'+(ns.running?ips.length:0)+' 台'+
+    (ns.running&&detail?(' · '+detail):'')+missNas+
+    '（最近 '+win+' 分钟'+(ns.running?'':', 服务未启用')+'）';
+  const sip=ns.server_ip||'本机IP';
+  $('nutGuide').textContent='NAS 免 SSH 接入：QTS「控制台 → 系统 → 外接装置 → UPS」选「网络 UPS slave」，'+
+    '在「UPS 服务器的 IP 地址」填 '+sip+'（端口 '+ns.port+'，UPS 名 '+ns.ups_name+'），点「套用」；'+
+    '勿填到「允许客户端 IP」字段。';
+  const logs=(ns.probe_log||[]).slice(0,5);
+  $('nutProbe').textContent='最近探测：'+(logs.length?logs.map(r=>
+    r.ts+' '+r.ip+' '+r.cmd+(r.login?' [LOGIN]':'')).join('；'):
+    ('暂无配置探测'+(ns.probe_events===0?'（仅周期心跳）':'')));
+  const miss=ns.missing_vars||{};
+  const missKeys=Object.keys(miss);
+  $('nutMissing').textContent=missKeys.length?
+    ('NAS 查询未提供的变量：'+missKeys.map(k=>k+'('+miss[k]+')').join('、')):'';
+}
+function toggleNut(enabled){
+  if(nutBusy) return;
+  nutBusy=true;
+  fetch('/api/nut',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({enabled:enabled})})
+    .then(r=>r.json()).then(d=>{
+      if(d.nut_server) renderNut(d.nut_server);
+      else $('nutSwitch').checked=!enabled;
+      if(d.ok===false) $('nutMeta').textContent='操作失败：'+(d.error||d.message||'未知错误');
+    })
+    .catch(()=>{ $('nutSwitch').checked=!enabled; $('nutMeta').textContent='操作失败：无法连接服务'; })
+    .finally(()=>{ nutBusy=false; });
+}
+function setTxt(id,v,suffix){ $(id).textContent = (v===null||v===undefined||v==='')?'--':v+(suffix||''); }
+function render(d){
+  if(d.auth===false){ location.href='/login'; return; }
+  if(!d.ok){
+    $('hero').className='hero critical';
+    $('statusCn').textContent='无法连接 UPS 服务';
+    $('subInfo').textContent=d.error||'请检查本机 UPS 与 PowerPanel 服务';
+    $('topdot').style.background='var(--crit)';
+    return;
+  }
+  const c = COLORS[d.level]||COLORS.unknown;
+  $('hero').className='hero '+d.level;
+  $('statusCn').textContent=d.status_cn;
+  $('subInfo').textContent='MODEL '+d.model+' · CODE '+d.status_raw;
+  $('topdot').style.background=c;
+  document.documentElement.style.setProperty('--cyan', c);
+
+  setTxt('ts', d.ts); setTxt('bigCharge', d.charge, '%');
+  setTxt('charge', d.charge); setTxt('load', d.load);
+  setTxt('runtime', d.runtime_text); setTxt('power', d.power_w);
+  setTxt('nominal', d.nominal_w);
+  setTxt('outputV', d.output_v==null ? '--' : d.output_v);
+  setTxt('mfr', d.mfr); setTxt('model', d.model);
+  setTxt('driver', d.driver); setTxt('raw', d.status_raw);
+  setTxt('srcName', d.source||'powerpanel');
+  renderExtras(d.extras);
+  renderNut(d.nut_server);
+
+  const ch = d.charge==null?0:d.charge;
+  $('ringFg').style.strokeDashoffset = RING_LEN*(1-Math.min(100,ch)/100);
+  $('ringFg').style.stroke = c;
+  $('chargeBar').style.width=Math.min(100,ch)+'%';
+  $('chargeBar').style.background=c;
+  const ld = d.load==null?0:d.load;
+  $('loadBar').style.width=Math.min(100,ld)+'%';
+
+  const tl=$('timeline');
+  const detail = d.extras && d.extras.events_detail;
+  const evs = (detail && detail.length) ? detail : (d.events||[]);
+  if(evs.length){
+    tl.innerHTML=evs.map(e=>{
+      const fault = e.hw_fault===1;
+      const ec = fault?'var(--crit)':(e.category==='D'?'var(--warn)':'var(--ok)');
+      let meta='';
+      if(e.duration_s) meta+=' · 时长 '+e.duration_s+'s';
+      if(e.code) meta+=' · '+e.code.replace('ID_','').toLowerCase();
+      if(fault) meta+=' · 硬件故障';
+      return `<li><span class="mk" style="background:${ec}"></span><span class="tm">${e.ts}</span><span class="tx">${e.text}<span class="ev-meta">${meta}</span></span></li>`;
+    }).join('');
+  }else{
+    tl.innerHTML='<li class="empty">暂无事件记录（运行正常）</li>';
+  }
+}
+
+/* ---------- 附加信息：设备固件 / 自检 / 官方能耗 / 电费 / 碳排 ---------- */
+function renderExtras(x){
+  if(!x || !x.ok) return;
+  const idt=x.identity||{}, cfg=x.config||{};
+  setTxt('fw', idt.fw);
+  if(idt.sn){
+    const short = idt.sn.length>16 ? idt.sn.slice(0,16)+'…' : idt.sn;
+    $('sn').textContent=short; $('sn').title=idt.sn;
+  }
+  setTxt('upsName', cfg.ups_name);
+  setTxt('selfTest', cfg.self_test);
+  setTxt('selfTestTime', cfg.self_test_time);
+  setTxt('battReplace', cfg.battery_replace===0?'正常（无需更换）':(cfg.battery_replace===1?'建议更换':'--'));
+  setTxt('shutCountdown', (cfg.shutdown_countdown_s!=null)?(cfg.shutdown_countdown_s+' 秒'):'--');
+
+  const en=x.official_energy||{}, pr=x.price||{}, cb=x.carbon||{};
+  if(en.consumption!=null){
+    const wh = Number(en.consumption);
+    setTxt('oEnergy', Number.isFinite(wh) ? wh.toFixed(2) : '--');
+    $('oEnergyTime').textContent='计量时间 '+(en.time||'--')+' · PowerPanel 官方';
+    const kwh = wh/1000;   // Wh -> kWh，计算保留原始精度
+    if(pr.cost!=null){
+      setTxt('oCost', (kwh*pr.cost).toFixed(4));
+      $('oCostRate').textContent='电价 '+pr.cost+' 元/kWh'+(pr.start?('（'+pr.start+' 起）'):'');
+    }
+    if(cb.co2_kg_per_kwh!=null){
+      setTxt('oCo2', (kwh*cb.co2_kg_per_kwh).toFixed(4));
+      $('oCo2Rate').textContent='系数 '+cb.co2_kg_per_kwh+' kg/kWh · '+(cb.country||'CN');
+    }
+  }
+}
+function showStaticHint(){
+  $('hero').className='hero critical';
+  $('statusCn').textContent='请通过监控服务地址打开';
+  $('subInfo').innerHTML='此页面是模板文件，直接双击无法取数。<br>请在浏览器访问 <b class="link-strong">http://127.0.0.1:43989</b>（本机）或 <b class="link-strong">http://&lt;你的域名&gt;:43989</b>（公网，需配置域名白名单），登录后可查看实时参数。';
+  $('topdot').style.background='var(--crit)';
+}
+function load(){
+  fetch('/api/status',{credentials:'same-origin'})
+    .then(r=>{ if(!r.ok) throw new Error('http '+r.status); return r.json(); })
+    .then(render)
+    .catch(()=>showStaticHint());
+}
+function refresh(){
+  fetch('/api/refresh',{credentials:'same-origin'}).then(r=>r.json()).then(render).catch(()=>{});
+}
+function logout(){
+  fetch('/api/logout',{credentials:'same-origin'}).then(()=>location.href='/login');
+}
+
+/* ---------- 用电分析 ---------- */
+function fmtKwh(v){ return (v===null||v===undefined)?'--':(v>=100?v.toFixed(0):v.toFixed(2)); }
+function renderEnergy(e){
+  if(!e || !e.ok) return;
+  const s = e.summary||{};
+  setTxt('eTotal', fmtKwh(s.total_kwh));
+  $('eDays').textContent = '统计 '+ (s.active_days||0) +' 天';
+  setTxt('eAvg', fmtKwh(s.avg_daily_kwh));
+  const totalHours = (s.active_days||0)*24;
+  const avgW = totalHours>0 ? Math.round(s.total_kwh*1000/totalHours) : null;
+  $('eAvgW').textContent = '折合平均功率 '+ (avgW==null?'--':avgW) +' W';
+  setTxt('eMax', fmtKwh(s.max_day_kwh));
+  const maxDay = (e.daily||[]).reduce((a,d)=> (d.kwh>(a?a.kwh:-1)?d:a), null);
+  $('eMaxDay').textContent = '日期 '+ (maxDay?maxDay.date:'--');
+  setTxt('eOut', s.outages);
+  $('eOutMin').textContent = '累计 '+ (s.ob_minutes||0) +' 分钟';
+  $('energyRange').textContent = (s.first&&s.last)?(s.first+' ~ '+s.last):'近三个月';
+
+  const days = e.daily||[];
+  const maxKwh = Math.max.apply(null, days.map(d=>d.kwh).concat([0.0001]));
+  $('eChart').innerHTML = days.map(d=>{
+    const h = d.kwh>0 ? Math.max(3, Math.round(d.kwh/maxKwh*142)) : 2;
+    const cls = d.kwh>0 ? 'col' : 'col zero';
+    const color = d.ob_min>0 ? 'var(--td-warning-color)' : '';
+    return '<div class="'+cls+'" onclick="this.classList.toggle(\'show\')" style="height:'+h+'px'+(color?';background:'+color:'')+'">'+
+      '<span class="tip">'+d.date+' · '+d.kwh.toFixed(3)+' kWh · 峰值 '+d.peak_w+' W'+(d.ob_min>0?' · 断电 '+d.ob_min+' 分钟':'')+'</span></div>';
+  }).join('');
+  $('eChartStart').textContent = days.length?days[0].date:'--';
+  $('eChartEnd').textContent = days.length?days[days.length-1].date:'--';
+
+  const ms = e.monthly||[];
+  if(ms.length){
+    $('eMonths').innerHTML = ms.map(m=>{
+      const hi = m.ob_min>0 ? ' class="hi"' : '';
+      return '<tr><td>'+m.month+'</td><td>'+m.kwh.toFixed(3)+'</td><td>'+m.avg_daily_kwh.toFixed(3)+
+        '</td><td>'+m.peak_w+' W</td><td>'+m.days+'</td><td'+hi+'>'+m.ob_min+'</td></tr>';
+    }).join('');
+  }else{
+    $('eMonths').innerHTML = '<tr><td colspan="6" class="empty">暂无用电记录（服务运行后开始累计）</td></tr>';
+  }
+}
+function loadEnergy(){
+  fetch('/api/energy',{credentials:'same-origin'}).then(r=>r.json()).then(renderEnergy).catch(()=>{});
+}
+load();
+loadEnergy();
+setInterval(load,3000);
+setInterval(loadEnergy,60000);
+</script>
+</body>
+</html>
